@@ -97,11 +97,21 @@ defmodule Padmark.Parser.AstRenderer do
   ##############
   # Blockquote #
   ##############
+  @alert_re ~r/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|[ \t]+|$)/i
+
   defp render_block(%Block.BlockQuote{blocks: blocks, attrs: attrs}, context, _loose?) do
     context1 = render(blocks, clear_value(context))
 
     modify_value(context1, fn ast ->
-      [emit("blockquote", ast, attrs)]
+      case extract_gfm_alert(ast) do
+        {:ok, kind, title, body_ast} ->
+          title_node = emit("p", [title], [{"class", "markdown-alert-title"}])
+          alert_attrs = merge_alert_class(attrs, "markdown-alert markdown-alert-#{kind}")
+          [emit("div", [title_node | body_ast], alert_attrs)]
+
+        :none ->
+          [emit("blockquote", ast, attrs)]
+      end
     end)
   end
 
@@ -256,6 +266,48 @@ defmodule Padmark.Parser.AstRenderer do
     case String.trim_leading(start, "0") do
       "" -> "0"
       start1 -> start1
+    end
+  end
+
+  defp extract_gfm_alert([{"p", p_attrs, [first | rest_inlines], p_meta} | rest_blocks])
+       when is_binary(first) do
+    case Regex.run(@alert_re, first) do
+      [full_match, tag] ->
+        kind = String.downcase(tag)
+        title = String.capitalize(kind)
+        trimmed = String.replace_prefix(first, full_match, "")
+
+        inlines =
+          case {trimmed, rest_inlines} do
+            {"", [{"br", _, _, _} | tail]} -> tail
+            {"", tail} -> tail
+            {text, tail} -> [text | tail]
+          end
+
+        body_ast =
+          case inlines do
+            [] -> rest_blocks
+            _ -> [{"p", p_attrs, inlines, p_meta} | rest_blocks]
+          end
+
+        {:ok, kind, title, body_ast}
+
+      nil ->
+        :none
+    end
+  end
+
+  defp extract_gfm_alert(_), do: :none
+
+  defp merge_alert_class(nil, alert_class), do: [{"class", alert_class}]
+
+  defp merge_alert_class(attrs, alert_class) when is_list(attrs) do
+    case List.keyfind(attrs, "class", 0) do
+      {"class", existing} ->
+        List.keyreplace(attrs, "class", 0, {"class", "#{alert_class} #{existing}"})
+
+      nil ->
+        [{"class", alert_class} | attrs]
     end
   end
 end

@@ -45,6 +45,30 @@ defmodule Acceptance.Html.BlockQuotesTest do
 
       assert Padmark.as_html(markdown) == {:ok, html, messages}
     end
+
+    test "GFM alert admonitions" do
+      for {tag, kind, title} <- [
+            {"NOTE", "note", "Note"},
+            {"TIP", "tip", "Tip"},
+            {"IMPORTANT", "important", "Important"},
+            {"WARNING", "warning", "Warning"},
+            {"CAUTION", "caution", "Caution"}
+          ] do
+        markdown = "> [!#{tag}]\n> Alert body text.\n"
+        {:ok, html, []} = Padmark.as_html(markdown, compact_output: true)
+
+        assert html ==
+                 ~s(<div class="markdown-alert markdown-alert-#{kind}"><p class="markdown-alert-title">#{title}</p><p>Alert body text.</p></div>)
+      end
+    end
+
+    test "GFM alert with inline text and multiple paragraphs" do
+      markdown = "> [!WARNING] Experimental feature.\n>\n> Second paragraph.\n"
+      {:ok, html, []} = Padmark.as_html(markdown, compact_output: true)
+
+      assert html ==
+               ~s(<div class="markdown-alert markdown-alert-warning"><p class="markdown-alert-title">Warning</p><p>Experimental feature.</p><p>Second paragraph.</p></div>)
+    end
   end
 end
 
